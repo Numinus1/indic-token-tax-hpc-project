@@ -1,0 +1,4 @@
+tokenizer,lang,sentences,words,tokens,bytes,fertility,bytes_per_token,secs,parity,parity_median,parity_p90
+ours:~/hpc/work/hin32k.merges.tsv,eng,1012,21642,47736,132096,2.206,2.767,0.019,1.0,1.0,1.0
+ours:~/hpc/work/hin32k.merges.tsv,hin,1012,25313,32290,337439,1.276,10.45,0.025,0.676,0.676,0.818
+ours:~/hpc/work/hin32k.merges.tsv,mar,1012,18647,45656,355511,2.448,7.787,0.027,0.956,0.949,1.167

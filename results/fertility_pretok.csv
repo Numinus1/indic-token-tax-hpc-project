@@ -1,0 +1,7 @@
+tokenizer,lang,sentences,words,tokens,bytes,fertility,bytes_per_token,secs,parity,parity_median,parity_p90
+ours:~/hpc/work/mixM1.merges.tsv,eng,1012,21642,32960,132096,1.523,4.008,0.019,1.0,1.0,1.0
+ours:~/hpc/work/mixM1.merges.tsv,hin,1012,25313,33629,337439,1.329,10.034,0.025,1.02,1.027,1.235
+ours:~/hpc/work/mixM1.merges.tsv,mar,1012,18647,31624,355511,1.696,11.242,0.028,0.959,0.957,1.156
+ours-gpt4:~/hpc/work/g4_mixM1.merges.tsv,eng,1012,21642,29688,132096,1.372,4.449,0.019,1.0,1.0,1.0
+ours-gpt4:~/hpc/work/g4_mixM1.merges.tsv,hin,1012,25313,66660,337439,2.633,5.062,0.021,2.245,2.227,2.853
+ours-gpt4:~/hpc/work/g4_mixM1.merges.tsv,mar,1012,18647,66608,355511,3.572,5.337,0.018,2.244,2.235,2.789

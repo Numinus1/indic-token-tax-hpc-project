@@ -1,0 +1,13 @@
+tokenizer,lang,sentences,words,tokens,bytes,fertility,bytes_per_token,secs,parity,parity_median,parity_p90
+ours:~/hpc/work/mixM1_16k.merges.tsv,eng,1012,21642,37587,132096,1.737,3.514,0.017,1.0,1.0,1.0
+ours:~/hpc/work/mixM1_16k.merges.tsv,hin,1012,25313,36330,337439,1.435,9.288,0.023,0.967,0.974,1.16
+ours:~/hpc/work/mixM1_16k.merges.tsv,mar,1012,18647,35411,355511,1.899,10.04,0.023,0.942,0.938,1.122
+ours:~/hpc/work/mixM1_32k.merges.tsv,eng,1012,21642,32960,132096,1.523,4.008,0.018,1.0,1.0,1.0
+ours:~/hpc/work/mixM1_32k.merges.tsv,hin,1012,25313,33629,337439,1.329,10.034,0.026,1.02,1.027,1.235
+ours:~/hpc/work/mixM1_32k.merges.tsv,mar,1012,18647,31624,355511,1.696,11.242,0.029,0.959,0.957,1.156
+ours:~/hpc/work/mixM1_64k.merges.tsv,eng,1012,21642,30020,132096,1.387,4.4,0.024,1.0,1.0,1.0
+ours:~/hpc/work/mixM1_64k.merges.tsv,hin,1012,25313,31809,337439,1.257,10.608,0.031,1.06,1.059,1.291
+ours:~/hpc/work/mixM1_64k.merges.tsv,mar,1012,18647,28690,355511,1.539,12.391,0.033,0.956,0.944,1.146
+ours:~/hpc/work/mixM1_128k.merges.tsv,eng,1012,21642,132096,132096,6.104,1.0,0.012,1.0,1.0,1.0
+ours:~/hpc/work/mixM1_128k.merges.tsv,hin,1012,25313,337439,337439,13.331,1.0,0.016,2.554,2.554,3.008
+ours:~/hpc/work/mixM1_128k.merges.tsv,mar,1012,18647,355511,355511,19.065,1.0,0.013,2.691,2.664,3.184
