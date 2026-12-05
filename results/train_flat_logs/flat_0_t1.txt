@@ -1,0 +1,38 @@
+loaded 4332930 words in 0.54 s
+incremental_par build: 0.45 s  (10677 pairs)
+  merge 1000
+  merge 2000
+  merge 3000
+  merge 4000
+  merge 5000
+  merge 6000
+  merge 7000
+  merge 8000
+  merge 9000
+  merge 10000
+  merge 11000
+  merge 12000
+  merge 13000
+  merge 14000
+  merge 15000
+  merge 16000
+  merge 17000
+  merge 18000
+  merge 19000
+  merge 20000
+  merge 21000
+  merge 22000
+  merge 23000
+  merge 24000
+  merge 25000
+  merge 26000
+  merge 27000
+  merge 28000
+  merge 29000
+  merge 30000
+  merge 31000
+  merge 32000
+incremental_par phases: pop 0.29 s | dedupe 0.21 s | apply 7.36 s | fold 2.05 s | push 0.29 s
+  (threads=1, threshold=1000, parallel merges 0, words touched 61565515, heap rebuilds 0)
+final splits: tokens 497746187, checksum d25e94075c5b7b5c
+incremental_par (flat map): 32000 merges in 10.71 s

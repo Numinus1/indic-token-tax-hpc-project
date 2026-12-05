@@ -35,7 +35,7 @@ encode_xw: encode_xw.cpp tokenizer.hpp chunk.hpp bpe_core.hpp pretok.hpp io.hpp
 	$(CXX) $(CXXFLAGS) -o $@ encode_xw.cpp $(LDFLAGS)
 
 count_words_flat: count_words_flat.cpp flat_map.hpp pretok.hpp io.hpp
-	$(CXX) $(CXXFLAGS) -o $@ count_words_flat.cpp $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) $(OMPFLAGS) -o $@ count_words_flat.cpp $(LDFLAGS)
 
 train_flat: train_flat.cpp bpe_train_t.hpp bpe_train.hpp flat_map.hpp bpe_core.hpp pretok.hpp io.hpp
 	$(CXX) $(CXXFLAGS) $(OMPFLAGS) -o $@ train_flat.cpp $(LDFLAGS)

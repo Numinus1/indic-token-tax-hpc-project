@@ -1,0 +1,12 @@
+map        flat | reserve 0 (grows as needed)
+threads 4 | pieces 256
+units      447161893
+unique     4332930
+count      5.51 s  (thread busy min 5.43 s / max 5.48 s)
+partition  0.03 s
+merge      0.21 s
+sort       0.24 s  (each thread sorts its shard)
+write      1.25 s  (merge 4 sorted lists + write)
+total      7.25 s
+map grows  count 68 | merge 64  (flat map only)
+peak RSS   5895 MB

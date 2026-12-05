@@ -1,0 +1,7 @@
+Indic Token Tax × HPC: code repositories
+
+HindiOptimizedTokenizer (Part 1, C++ BPE tokenizer, Rajas Joshi)
+https://github.com/Numinus1/indic-token-tax-hpc-project
+
+IndicFairServing (Part 2, GPU serving and fair scheduling on a T4, Ekta Mourya)
+https://github.com/ekta-mourya/tokenizer-tax-t4

@@ -1,0 +1,16 @@
+map,threshold,reserve_pairs,variant,threads,merge_loop_s,build_s,apply_s,fold_s,parallel_merges,checksum,identical
+std,1000,0,grows as needed,1,15.35,0.75,11.46,1.88,0,d25e94075c5b7b5c,yes
+flat,1000,0,grows as needed,1,10.71,0.45,7.36,2.05,0,d25e94075c5b7b5c,yes
+flat,1000,33554432,reserved once,1,9.43,0.50,7.32,0.86,0,d25e94075c5b7b5c,yes
+std,1000,0,grows as needed,2,10.31,0.74,6.17,1.90,4443,d25e94075c5b7b5c,yes
+flat,1000,0,grows as needed,2,8.02,0.45,4.30,2.12,4443,d25e94075c5b7b5c,yes
+flat,1000,33554432,reserved once,2,6.67,0.51,4.28,0.87,4443,d25e94075c5b7b5c,yes
+std,1000,0,grows as needed,4,8.17,0.73,3.85,1.92,4443,d25e94075c5b7b5c,yes
+flat,1000,0,grows as needed,4,6.63,0.45,2.74,2.14,4443,d25e94075c5b7b5c,yes
+flat,1000,33554432,reserved once,4,5.36,0.50,2.76,0.89,4443,d25e94075c5b7b5c,yes
+std,1000,0,grows as needed,8,7.57,0.74,2.96,2.04,4443,d25e94075c5b7b5c,yes
+flat,1000,0,grows as needed,8,6.53,0.45,2.40,2.21,4443,d25e94075c5b7b5c,yes
+flat,1000,33554432,reserved once,8,5.37,0.52,2.52,0.95,4443,d25e94075c5b7b5c,yes
+std,1000,0,grows as needed,12,7.72,0.77,3.05,2.04,4443,d25e94075c5b7b5c,yes
+flat,1000,0,grows as needed,12,6.55,0.45,2.35,2.23,4443,d25e94075c5b7b5c,yes
+flat,1000,33554432,reserved once,12,5.22,0.50,2.33,0.95,4443,d25e94075c5b7b5c,yes

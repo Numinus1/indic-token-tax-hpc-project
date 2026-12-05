@@ -1,0 +1,12 @@
+map        std | reserve 1048576 (reserved once)
+threads 1 | pieces 256
+units      447161893
+unique     4332930
+count      26.23 s  (thread busy min 26.17 s / max 26.17 s)
+partition  0.49 s
+merge      0.53 s
+sort       1.38 s  (each thread sorts its shard)
+write      1.09 s  (merge 1 sorted lists + write)
+total      29.73 s
+map grows  count 0 | merge 0  (flat map only)
+peak RSS   5712 MB
