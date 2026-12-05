@@ -21,7 +21,7 @@ Large language models read and write text as tokens. For the same sentence, Indi
 | HPC methods | OpenMP, MPI, Amdahl's law, profiling, data layout | Roofline, KV cache, chunked prefill, quantisation, scheduling |
 | Code | HindiOptimizedTokenizer: [github.com/Numinus1/indic-token-tax-hpc-project](https://github.com/Numinus1/indic-token-tax-hpc-project) | IndicFairServing: [github.com/ekta-mourya/tokenizer-tax-t4](https://github.com/ekta-mourya/tokenizer-tax-t4) |
 
-Each part is self-contained, with its own numbering. A shared conclusion joins them. Appendix A supports Part 1 only; Part 2 has no appendix.
+Each part is self-contained, with its own numbering. A shared conclusion joins them. Appendix A supports Part 1 only, and Appendix B supports Part 2 only.
 
 
 <h1 class="part">Part 1 · The C++ tokenizer: reducing the tax at its source</h1>
@@ -399,7 +399,7 @@ On a T4, Malayalam costs up to 18.9× English to serve against a 7.2× token rat
 
 
 <h1 class="part">Appendix A · C++ tokenizer (Part 1 only)</h1>
-<p class="byline">Supporting material for Part 1 (Rajas Joshi). Not part of the GPU serving work in Part 2, which has no appendix.</p>
+<p class="byline">Supporting material for Part 1 (Rajas Joshi). Not part of the GPU serving work in Part 2, whose appendix is Appendix B.</p>
 
 ## A1 Units and encoding
 
@@ -492,3 +492,219 @@ Code comments cite these by number. The project's README describes setup, every 
 | D18 | Fixed English reference (26,873) | Parity flatters poor English |
 | D19 | Single-byte encoding dropped | Token effect ~0; compute effect modest |
 | D20 | Cross-word: 3-word chunks, no pruning, spread samples, N = 28,000 | Exact counts; representative data; best total |
+
+
+<h1 class="part">Appendix B · GPU serving (Part 2 only)</h1>
+<p class="byline">Supporting material for Part 2 (Ekta Mourya). Not part of the C++ tokenizer work in Part 1.</p>
+
+## B1 HPC concepts and where each appears
+
+Every finding in this report rests on a standard HPC idea applied to LLM serving.
+
+| HPC concept | Where it appears | What it showed |
+| --- | --- | --- |
+| Roofline model and arithmetic intensity | Section 2.5.2, Figure 2 | Decode is memory-bound (about B FLOP/byte at batch B); a 1,580-token prefill is compute-bound (about 1,580 FLOP/byte vs a 203 ridge) |
+| Memory capacity planning | KV bytes per token (28,672), peak KV use per run | KV memory was never the limit: 39% peak, no preemptions |
+| Load balancing | A2, chunked-prefill budget of 2,048 and 512 tokens | Splitting long work items let other users' steps run: −81% to −83% English first-token wait |
+| Data movement and precision | A1, AWQ 4-bit weights; A4b, FP8 KV cache | Fewer bytes per step speeds memory-bound decode, which favours English; FP8 is unsupported on a T4 |
+| Caching and reuse | A3, prefix caching | Reusing a shared prefix saves English 34% of throughput, Malayalam almost nothing |
+| Batching and throughput vs latency | Baseline sweep, 1–64 users | English throughput scales 23× from 1 to 64 users; Indian languages break the latency target at 8 |
+| Admission control and queueing | A5 gateway, 16 GPU slots plus a queue | Bounded work on the GPU and moved waiting into a queue the scheduler controls |
+| Fair-share scheduling | A5, token-VTC vs content-VTC | Fairness depends on the unit charged: per token favours English, per content equalises languages |
+| Resource trade-offs on a fixed machine | A5 under skewed demand | Equal shares for an expensive client cost 56.8% of total throughput |
+| Benchmark methodology | Closed loop, warm-up, windowed counting, bootstrap CI | Counting throughput inside a fixed window corrected numbers that send-time counting got wrong |
+
+## B2 Glossary
+
+| Term | Meaning in this report |
+| --- | --- |
+| Token ratio | Tokens a language needs for the same FLORES+ sentences, divided by English's count |
+| Content throughput | Output tokens per second divided by the token ratio: English-equivalent tokens, so languages are compared per unit of meaning |
+| Prefill / decode | Prefill is the first pass over the whole prompt, which builds the KV cache; decode then generates one output token per step |
+| TTFT / TPOT | Time to first token (at the gateway, including time queued) / time per output token after the first |
+| SLO | Service-level objective: p95 TTFT ≤ 2 s and p95 TPOT ≤ 100 ms |
+| KV cache | Stored attention keys and values for every token in flight: 28,672 bytes per token for this model in FP16 |
+| Preemption | vLLM evicting a running request when KV memory runs out; none occurred in any run |
+| Continuous batching / chunked prefill | vLLM adds and removes requests from the batch at every step / processes a long prompt over several steps, at most a set number of tokens per step |
+| VTC | Virtual Token Counter (Sheng et al., 2024): serve the client that has received the least weighted service |
+| Jain index | Fairness of a set of shares: 1 when all are equal, 1/n when one client gets everything |
+
+## B3 Formulas behind every metric
+
+Content throughput of language ℓ with token ratio rℓ, over a measured window of length T:
+
+contentℓ = (tokens generated inside the window by all requests of language ℓ) ÷ (rℓ × T)
+
+Tokens inside the window. Request i produces nᵢ tokens between its first token at fᵢ and its last at eᵢ; only the part inside the window [a, b] counts:
+
+window tokensᵢ = nᵢ × max(0, min(eᵢ, b) − max(fᵢ, a)) ÷ (eᵢ − fᵢ)
+
+Cost multiplier and the H1 slope, fitted across the five languages at each load c, with a 95% interval from 1,000 bootstrap resamples of languages:
+
+Mℓ(c) = content of English(c) ÷ contentℓ(c), and log Mℓ(c) = a + b(c) × log rℓ
+
+Jain fairness index over the content throughputs x₁ … xₙ of n languages:
+
+J = (x₁ + … + xₙ)² ÷ (n × (x₁² + … + xₙ²)), which lies between 1/n and 1
+
+Scheduler charges. A request with P prompt tokens and Q output tokens adds to its language's counter, with weights wp = 1 and wq = 2:
+
+Token-VTC charge = wp × P + wq × Q; content-VTC charge = (wp × P + wq × Q) ÷ rℓ
+
+KV cache per token for Qwen2.5-1.5B (28 layers, 2 KV heads, head dimension 128, FP16):
+
+2 (keys and values) × 28 layers × 2 KV heads × 128 dimensions × 2 bytes = 28,672 bytes per token
+
+Roofline. With 1.54 B parameters (about 3.1 GB of FP16 weights), a decode step at batch B and a prefill of L tokens have arithmetic intensities of roughly:
+
+Decode: (2 × 1.54 billion × B) FLOPs ÷ 3.1 GB ≈ B FLOP/byte. Prefill: ≈ L FLOP/byte. Ridge: 65 TFLOP/s ÷ 320 GB/s ≈ 203 FLOP/byte.
+
+## B4 Full tokenizer tax measurements
+
+Qwen2.5 tokenizer on all 1,012 FLORES+ devtest sentences per language (`results/tokenizer_tax.csv`). The ratio is the total over all sentences; the per-sentence columns show how much it varies.
+
+| Language | Tokens (total) | Ratio vs English | Per-sentence mean | Median | 90th percentile | Tokens per word | Characters per token |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| English | 27,621 | 1.000 | 1.000 | 1.000 | 1.000 | 1.26 | 4.78 |
+| Hindi | 121,957 | 4.415 | 4.490 | 4.444 | 5.600 | 4.76 | 1.08 |
+| Bengali | 138,814 | 5.026 | 5.104 | 5.040 | 6.367 | 7.12 | 0.93 |
+| Tamil | 168,828 | 6.112 | 6.232 | 6.203 | 7.810 | 10.06 | 0.91 |
+| Malayalam | 199,583 | 7.226 | 7.351 | 7.270 | 9.286 | 13.37 | 0.75 |
+
+Bengali, Tamil and Malayalam average under one character per token: the tokenizer splits their characters into byte-level pieces. One in ten Malayalam sentences needs over 9.3× English's tokens.
+
+## B5 Every baseline run, by language and load
+
+A0, vLLM 0.32.0 defaults, one language at a time, 60 s measured after 15 s warm-up (`results/master_table.csv`). No run had any preemption.
+
+| Language | Users | Content tok/s | p95 TTFT (s) | p95 TPOT (ms) | Peak KV use |
+| --- | --- | --- | --- | --- | --- |
+| English | 1 | 62.8 | 0.08 | 16.9 | 0.1% |
+| English | 8 | 394.6 | 0.33 | 19.8 | 0.9% |
+| English | 32 | 928.4 | 0.44 | 35.4 | 3.1% |
+| English | 64 | 1,441.0 | 0.50 | 47.5 | 5.9% |
+| Hindi | 1 | 12.9 | 0.32 | 17.0 | 0.4% |
+| Hindi | 8 | 65.6 | 2.08 | 26.8 | 3.4% |
+| Hindi | 32 | 113.7 | 6.19 | 62.9 | 13.4% |
+| Hindi | 64 | 162.2 | 7.37 | 94.1 | 26.6% |
+| Bengali | 1 | 11.3 | 0.38 | 17.3 | 0.5% |
+| Bengali | 8 | 53.5 | 2.43 | 28.5 | 3.9% |
+| Bengali | 32 | 102.7 | 7.16 | 65.7 | 15.1% |
+| Bengali | 64 | 114.1 | 18.65 | 115.9 | 30.4% |
+| Tamil | 1 | 9.2 | 0.47 | 17.5 | 0.6% |
+| Tamil | 8 | 41.2 | 3.52 | 29.8 | 4.6% |
+| Tamil | 32 | 71.0 | 13.38 | 75.9 | 18.3% |
+| Tamil | 64 | 102.3 | not reliable* | 102.5 | 35.9% |
+| Malayalam | 1 | 7.5 | 0.61 | 17.8 | 0.7% |
+| Malayalam | 8 | 32.5 | 4.97 | 30.8 | 5.5% |
+| Malayalam | 32 | 57.5 | 16.61 | 83.9 | 21.8% |
+| Malayalam | 64 | 76.2 | not reliable* | 116.5 | 39.1% |
+
+*At 64 users almost no Tamil or Malayalam request started inside the measured window, so the analysis fell back to all completed requests, which are mostly warm-up requests sent before the queue built up. The recorded values (0.81 s and 0.95 s) understate the real wait and are not used anywhere in this report.
+
+**Workload checks.** Two extra A0 runs supply the baselines for A2 and A3. Spillover (tag `spill`): 16 English users alone gave 642.0 content tok/s, p95 TTFT 0.52 s, TPOT 24.5 ms; a 32-user mix of English and Malayalam gave English p95 TTFT 5.34 s and Malayalam 8.01 s, with 20.7% peak KV use. Shared prefix (tag `prefix`, 16 users): English 425.4 content tok/s, p95 TTFT 1.22 s; Malayalam 35.3 tok/s, 6.61 s.
+
+## B6 Every approach run against its baseline
+
+Each row is compared with the A0 run at the same language, load and workload. Changes are percentages against A0; a negative TTFT or TPOT change is an improvement.
+
+| Approach | Workload | Language | Users | Content tok/s (change) | p95 TTFT (change) | p95 TPOT (change) |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 AWQ 4-bit | Single language | English | 8 | 668.8 (+69.5%) | 0.34 s (+3.8%) | 11.5 ms (−41.9%) |
+| A1 AWQ 4-bit | Single language | English | 32 | 1,326.7 (+42.9%) | 0.37 s (−17.1%) | 26.2 ms (−26.0%) |
+| A1 AWQ 4-bit | Single language | English | 64 | 1,774.2 (+23.1%) | 0.32 s (−36.9%) | 41.4 ms (−12.8%) |
+| A1 AWQ 4-bit | Single language | Malayalam | 8 | 43.3 (+33.2%) | 4.53 s (−9.0%) | 22.1 ms (−28.2%) |
+| A1 AWQ 4-bit | Single language | Malayalam | 32 | 59.8 (+4.0%) | 19.02 s (+14.5%) | 74.3 ms (−11.4%) |
+| A1 AWQ 4-bit | Single language | Malayalam | 64 | 81.8 (+7.3%) | not reliable* | 108.5 ms (−6.9%) |
+| A2 budget 2,048 | English alone | English | 16 | 644.2 (+0.3%) | 0.51 s (−2.7%) | 24.4 ms (−0.4%) |
+| A2 budget 2,048 | English + Malayalam | English | 32 | 29.1 (+27.6%) | 1.01 s (−81.0%) | 70.8 ms (−25.7%) |
+| A2 budget 2,048 | English + Malayalam | Malayalam | 32 | 56.3 (−0.4%) | 1.90 s (−76.3%) | 66.6 ms (−16.1%) |
+| A2 budget 512 | English alone | English | 16 | 649.1 (+1.1%) | 0.27 s (−48.3%) | 24.3 ms (−0.8%) |
+| A2 budget 512 | English + Malayalam | English | 32 | 30.1 (+32.0%) | 0.91 s (−83.0%) | 71.6 ms (−24.9%) |
+| A2 budget 512 | English + Malayalam | Malayalam | 32 | 55.2 (−2.3%) | 1.45 s (−81.9%) | 68.4 ms (−13.9%) |
+| A3 caching off | Shared prefix | English | 16 | 280.3 (−34.1%) | 1.55 s (+26.8%) | 52.8 ms (+43.9%) |
+| A3 caching off | Shared prefix | Malayalam | 16 | 33.5 (−5.1%) | 6.27 s (−5.1%) | 58.0 ms (−1.4%) |
+| A4a memory 0.95 | Single language | English | 64 | 1,231.1 (−14.6%) | 1.03 s (+106.8%) | 50.7 ms (+6.7%) |
+| A4a memory 0.95 | Single language | Malayalam | 64 | 57.4 (−24.7%) | not reliable* | 148.1 ms (+27.1%) |
+
+*Same fallback as Appendix B5: too few requests started inside the window at 64 users. A4b (`--kv-cache-dtype fp8`) is not listed: the engine fails to start on a T4, which has no FP8 support.
+
+In the mixed workload, English content per second is low (about 23–30 tok/s) because Malayalam requests last much longer and hold most of the 32 slots; latency per request, not throughput, is the fair comparison there.
+
+## B7 Gateway results per language
+
+50 closed-loop users behind a 16-slot gateway, two 90 s runs per policy, averaged (`results/gateway_table.csv`, `results/gateway_table_gw_skew.csv`). Each cell is content throughput in tok/s, with the language's share of the total; 20% each would be equal. Time per output token stayed between 32 and 56 ms in every cell.
+
+| Workload | Language | FCFS | Token-VTC | Content-VTC (ours) |
+| --- | --- | --- | --- | --- |
+| Equal demand | English | 14.9 (20.0%) | 83.5 (58.7%) | 16.9 (20.5%) |
+| Equal demand | Hindi | 15.2 (20.5%) | 18.4 (12.9%) | 16.9 (20.4%) |
+| Equal demand | Bengali | 15.1 (20.3%) | 16.8 (11.8%) | 17.1 (20.6%) |
+| Equal demand | Tamil | 15.4 (20.7%) | 12.8 (9.0%) | 15.7 (19.0%) |
+| Equal demand | Malayalam | 13.8 (18.5%) | 10.8 (7.6%) | 16.2 (19.6%) |
+| 60% English | English | 130.4 (72.6%) | 84.0 (58.8%) | 16.9 (21.7%) |
+| 60% English | Hindi | 14.2 (7.9%) | 18.1 (12.7%) | 17.4 (22.4%) |
+| 60% English | Bengali | 12.9 (7.2%) | 16.8 (11.7%) | 16.4 (21.1%) |
+| 60% English | Tamil | 12.9 (7.2%) | 13.6 (9.5%) | 15.3 (19.7%) |
+| 60% English | Malayalam | 9.3 (5.2%) | 10.4 (7.3%) | 11.8 (15.1%) |
+
+p95 time to first token, including time queued at the gateway: 62–65 s for every language under FCFS with equal demand; 14 s for English against 52–90 s for the others under token-VTC; under content-VTC with 60% English demand, 14–27 s for the Indian languages and 100 s for English.
+
+Under content-VTC with skewed demand, English waits longest (100 s) because its 30 users share one language's fifth of the GPU: fairness here is per language, not per user.
+
+## B8 Experiment parameters
+
+| Parameter | Value |
+| --- | --- |
+| Model, precision | Qwen/Qwen2.5-1.5B-Instruct, FP16 (`--dtype half`); AWQ variant Qwen/Qwen2.5-1.5B-Instruct-AWQ for A1 |
+| Server | vLLM 0.32.0, `--max-model-len 4096`; defaults otherwise (prefix caching on, chunked prefill on, GPU memory 0.92) |
+| Dataset | FLORES+ devtest (openlanguagedata/flores_plus), 1,012 sentences per language, sorted by sentence ID |
+| Languages | eng_Latn, hin_Deva, ben_Beng, tam_Taml, mal_Mlym |
+| Prompt | "Continue the following text in the same language:" + 8 consecutive sentences; the same start positions in every language (fixed seed) |
+| Output length | 128 tokens × the language's token ratio, temperature 0, end-of-sequence ignored |
+| Load | Closed loop, 1, 8, 32, 64 users; 15 s warm-up, 60 s measured |
+| Spillover workload (H2, A2) | 16 English users alone vs 32 users split 50/50 English and Malayalam |
+| Shared-prefix workload (A3) | 20 English FLORES+ sentences prepended to every prompt, 16 users |
+| Server metrics | vLLM /metrics every second: KV-cache use, running and waiting requests, preemptions |
+| SLO | p95 TTFT ≤ 2 s and p95 TPOT ≤ 100 ms |
+| H1 statistics | Least-squares slope on log scales, 1,000 bootstrap resamples of the 5 languages |
+| Gateway (A5) | 16 requests in flight; charge weights wp = 1, wq = 2; prompt tokens estimated from characters per token |
+| Gateway workloads | 50 users fixed to one language each; equal (10 per language) or skewed (30 English, 5 each); 30 s warm-up, 90 s measured, two runs per policy averaged |
+| H3 bar | Content-VTC has the highest Jain index with ≤ 10% loss of total content throughput vs FCFS |
+
+## B9 Challenges and threats to validity
+
+| Issue | Effect on the results | How it was handled |
+| --- | --- | --- |
+| Free-tier GPU time | One run per baseline and approach setting, so only H1 has a confidence interval | Two runs per gateway policy; differences under ~0.01 in the Jain index treated as noise |
+| Requests as long as the window | At 64 users one Tamil or Malayalam request lasted almost the whole 60 s window; counting by send time gave identical throughput at different loads | Tokens counted inside the window, spread between first and last token; unreliable latencies marked and not used |
+| Two CPU threads | Client, HTTP server and vLLM scheduler share 2 vCPUs, which may add delay at 64 users | Same machine for every run, so comparisons stay like for like |
+| Session-to-session variance | A4a's slowdown may be partly a different Colab session | Reported as a single run; not used to rank approaches |
+| One model, one GPU | Larger models may become memory-bound, changing which fix matters | Stated as a scope limit; future work |
+| Token ratios differ from published figures | Our Malayalam ratio is 7.2× on FLORES+ devtest with Qwen2.5; other papers report different values for other tokenizers and data | Only our own measured ratios are used |
+| Answer quality not measured | Output length is fixed (end-of-sequence ignored), so speed is compared, not usefulness | Out of scope; translated-answer quality is the first future experiment |
+| Gateway prompt estimate | Prompt tokens are estimated from characters per token, not tokenised | Same estimate for every policy; exact output tokens, weighted 2, make up over half of each charge |
+| Per-language fairness | Content-VTC equalises languages, not users: 30 English users shared one share under skew | Reported as a finding; a two-level scheduler is future work |
+
+## B10 Reproducing the results
+
+Everything is in github.com/ekta-mourya/tokenizer-tax-t4 under the MIT licence.
+
+| File | Role |
+| --- | --- |
+| `run_capstone.ipynb` | Runs every experiment in order on a Colab T4 |
+| `tokenizer_tax.py` | Downloads FLORES+ devtest; writes token ratios and KV bytes per token |
+| `serve.py` | Starts and stops vLLM; waits until the GPU is free between configurations |
+| `bench.py` | Closed-loop streaming benchmark; appends one row per language to results/summary.csv |
+| `analyze.py` | Windowed recount, capacity table, H1 and H2 tests, master table, Figures 1–5 |
+| `gateway.py`, `tokentax/scheduler.py` | The scheduling gateway (A5) and its three policies, with a live dashboard |
+| `analyze_gateway.py` | The H3 comparison and Figure 6 |
+| `tests/` | Unit and end-to-end tests that run without a GPU |
+
+**Steps.** (1) Accept the FLORES+ terms on Hugging Face and add an HF_TOKEN secret in Colab. (2) Open run_capstone.ipynb on a T4 runtime and run the cells in order: about 45 minutes for the baseline and 40 for the approaches. (3) Without a GPU, `python analyze.py` and `python analyze_gateway.py --tag gw` rebuild the tables from the committed results. (4) `pytest` runs the tests.
+
+### Additional figure
+
+Latency as load grows, from the baseline sweep; the H1 slope values it supports are in Section 2.6.
+
+<figure><img src="ek_figB.png"/><figcaption>Figure 4. p95 time to first token (left) and per output token (right) from 1 to 64 users, baseline A0; dashed lines are the SLO.</figcaption></figure>
